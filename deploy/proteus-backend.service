@@ -1,0 +1,15 @@
+[Unit]
+Description=Project Proteus - Backend Flask + Dashboard
+After=network.target mosquitto.service
+Wants=mosquitto.service
+
+[Service]
+WorkingDirectory=/home/desiot/proteus
+ExecStart=/usr/bin/python3 app.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+User=desiot
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Proteus — Monitoring Suhu &amp; Kontrol Pompa Aerator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='xp.css') }}">
+</head>
+<body>
+  <div class="xp-desktop">
+    <div class="xp-window" role="main">
+      <div class="xp-titlebar">
+        <div class="xp-title-left">
+          <span class="xp-app-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16">
+              <rect x="1" y="2" width="14" height="10" fill="#1E5BB8" stroke="#FFFFFF" stroke-width="1"/>
+              <path d="M3 8 Q6 4 10 7 Q12 8 13 6 L13 10 Q11 8 9 9 Q6 11 3 8 Z" fill="#7DE0FF"/>
+              <circle cx="5.5" cy="7.5" r="0.8" fill="#002266"/>
+              <rect x="5" y="13" width="6" height="2" fill="#D4D0C8"/>
+            </svg>
+          </span>
+          <span class="xp-title-text">Project Proteus — Monitoring Suhu DS18B20 &amp; Kontrol Pompa Aerator DC 5V (Raspberry Pi 5)</span>
+        </div>
+        <div class="xp-title-buttons" aria-hidden="true">
+          <button type="button" class="xp-win-btn" title="Minimize">_</button>
+          <button type="button" class="xp-win-btn" title="Maximize">&#9633;</button>
+          <button type="button" class="xp-win-btn xp-win-close" title="Close">&times;</button>
+        </div>
+      </div>
+
+      <div class="xp-toolbar">
+        <div class="xp-toolbar-left">
+          <span class="xp-badge" id="badge-mode">MODE: AUTO</span>
+          <span class="xp-badge" id="badge-node">RASPI 5 NODE: MENUNGGU</span>
+          <span class="xp-badge" id="badge-mqtt">MQTT: OFFLINE</span>
+        </div>
+        <div class="xp-toolbar-right">
+          <button type="button" id="btn-estop" class="xp-btn xp-btn-danger">EMERGENCY STOP</button>
+          <button type="button" id="btn-estop-reset" class="xp-btn xp-btn-warn hidden">Reset Emergency Stop</button>
+        </div>
+      </div>
+
+      <div id="estop-banner" class="xp-estop-banner hidden">
+        <strong>EMERGENCY STOP AKTIF!</strong> Pompa Aerator DC 5V telah dipaksa berhenti dan kontrol otomatis dikunci. Periksa kondisi kolam lalu klik "Reset Emergency Stop".
+      </div>
+
+      <div id="msg-bar" class="xp-msg-bar hidden" role="status"></div>
+
+      <div class="xp-body">
+        <div class="xp-tabs" role="tablist">
+          <button type="button" class="xp-tab active" data-tab="tab-monitor" role="tab">Monitor &amp; Kontrol</button>
+          <button type="button" class="xp-tab" data-tab="tab-history" role="tab">Grafik &amp; Log Audit</button>
+          <button type="button" class="xp-tab" data-tab="tab-settings" role="tab">Pengaturan &amp; Ambang</button>
+          <button type="button" class="xp-tab" data-tab="tab-mqtt" role="tab">Kontrak MQTT</button>
+        </div>
+
+        <div class="xp-tab-panel-wrap">
+          <section id="tab-monitor" class="xp-tab-panel active">
+            <div class="xp-grid-2">
+              <fieldset class="xp-group">
+                <legend>Pembacaan Sensor Suhu Real-Time (DS18B20 — Raspberry Pi 5)</legend>
+                <div class="sensor-cards">
+                  <div class="lcd-box" id="box-temp" style="flex: 1 1 100%;">
+                    <div class="lcd-label">Suhu Air (DS18B20 @ GPIO 4)</div>
+                    <div class="lcd-value"><span id="val-temp">--.-</span> <span class="lcd-unit">&deg;C</span></div>
+                    <div class="lcd-sub">Ambang Nyala Aerator: &ge; <span id="lbl-temp-high">30.0</span> &deg;C (OFF &le; <span id="lbl-temp-low">28.5</span> &deg;C)</div>
+                  </div>
+                </div>
+                <div class="meta-row">
+                  <span>Validitas: <strong id="val-sensor-valid">-</strong></span>
+                  <span>Umur data: <strong id="val-sensor-age">-</strong></span>
+                </div>
+                <div class="meta-note" id="val-sensor-reason">Menunggu paket MQTT pada topik <code>{{ topics.sensors }}</code>...</div>
+              </fieldset>
+
+              <fieldset class="xp-group">
+                <legend>Deteksi Anomali Suhu AI (Isolation Forest + Fallback Statistik)</legend>
+                <table class="kv-table">
+                  <tr><td>Status AI</td><td><span class="led" id="led-ai"></span> <strong id="val-ai-status">MENUNGGU</strong></td></tr>
+                  <tr><td>Engine Aktif</td><td id="val-ai-engine">-</td></tr>
+                  <tr><td>Skor Terakhir</td><td id="val-ai-score">-</td></tr>
+                  <tr><td>Keterangan</td><td id="val-ai-reason">-</td></tr>
+                </table>
+                <div class="xp-progress-row">
+                  <label>Baseline Sampel Isolation Forest: <strong id="val-ai-samples">0 / 20</strong></label>
+                  <div class="xp-progress"><div class="xp-progress-fill" id="bar-ai-samples" style="width: 0%;"></div></div>
+                </div>
+                <div class="meta-note">Mendeteksi lonjakan atau pola suhu air tidak wajar dari sensor DS18B20.</div>
+              </fieldset>
+            </div>
+
+            <div class="xp-grid-2">
+              <fieldset class="xp-group">
+                <legend>Kontrol Pompa Aerator DC 5V &amp; Manual Override</legend>
+                <div class="mode-switch-box">
+                  <span class="mode-title">Mode Operasi:</span>
+                  <label class="xp-radio"><input type="radio" name="sys-mode" value="AUTO" id="radio-auto" checked><strong>OTOMATIS (Rule Engine)</strong></label>
+                  <label class="xp-radio"><input type="radio" name="sys-mode" value="MANUAL" id="radio-manual"><strong>MANUAL (Override)</strong></label>
+                </div>
+                <div class="actuator-card">
+                  <div class="actuator-head">
+                    <span><span class="led" id="led-aerator"></span> <strong>Pompa Aerator DC 5V (Relay 1-Channel @ GPIO 17)</strong></span>
+                    <span class="tag-state" id="val-aerator-state">OFF</span>
+                  </div>
+                  <div class="actuator-meta">Durasi nyala: <strong id="val-aerator-run">0 / 600 dtk</strong> | Cooldown: <strong id="val-aerator-cd">Siap</strong></div>
+                  <div class="actuator-reason" id="val-aerator-reason">Standby</div>
+                  <div class="btn-row">
+                    <button type="button" class="xp-btn" id="btn-aerator-on">Nyalakan Aerator (ON)</button>
+                    <button type="button" class="xp-btn" id="btn-aerator-off">Matikan Aerator (OFF)</button>
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset class="xp-group">
+                <legend>Status Safety Interlock &amp; Koneksi</legend>
+                <table class="interlock-table">
+                  <thead><tr><th style="width: 24px;"></th><th>Mekanisme Pengaman</th><th style="width: 110px;">Status</th></tr></thead>
+                  <tbody>
+                    <tr><td><span class="led" id="il-mqtt"></span></td><td>MQTT Broker (Mosquitto di RasPi 5)</td><td id="il-mqtt-txt">-</td></tr>
+                    <tr><td><span class="led" id="il-node"></span></td><td>Node Sensor &amp; Relay RasPi 5 (LWT)</td><td id="il-node-txt">-</td></tr>
+                    <tr><td><span class="led" id="il-sensor"></span></td><td>Validitas &amp; Kesegaran DS18B20 (Fail-Safe)</td><td id="il-sensor-txt">-</td></tr>
+                    <tr><td><span class="led" id="il-ai"></span></td><td>Deteksi Anomali Suhu AI</td><td id="il-ai-txt">-</td></tr>
+                    <tr><td><span class="led" id="il-aerator"></span></td><td>Proteksi Timeout &amp; Cooldown Pompa</td><td id="il-aerator-txt">-</td></tr>
+                    <tr><td><span class="led" id="il-estop"></span></td><td>Emergency Stop Interlock</td><td id="il-estop-txt">-</td></tr>
+                  </tbody>
+                </table>
+                <div class="meta-note">Semua perintah otomatis wajib lolos interlock di atas sebelum dikirim ke Relay Motor DC 5V.</div>
+              </fieldset>
+            </div>
+
+            <fieldset class="xp-group">
+              <legend>Peringatan &amp; Kejadian Sistem Terbaru (Alerts)</legend>
+              <div class="xp-table-scroll short">
+                <table class="xp-table">
+                  <thead><tr><th style="width: 135px;">Waktu</th><th style="width: 80px;">Level</th><th style="width: 95px;">Kategori</th><th>Pesan</th></tr></thead>
+                  <tbody id="tbl-alerts-body"><tr><td colspan="4" class="empty-cell">Belum ada peringatan tercatat.</td></tr></tbody>
+                </table>
+              </div>
+            </fieldset>
+          </section>
+
+          <section id="tab-history" class="xp-tab-panel">
+            <div class="toolbar-inline">
+              <button type="button" class="xp-btn" id="btn-refresh-history">Refresh Grafik &amp; Log</button>
+              <a class="xp-btn xp-btn-link" href="/api/export/sensors.csv">Download Log Suhu (.CSV)</a>
+              <a class="xp-btn xp-btn-link" href="/api/export/actuators.csv">Download Log Pompa (.CSV)</a>
+            </div>
+
+            <fieldset class="xp-group">
+              <legend>Grafik Riwayat Suhu Air DS18B20 (&deg;C)</legend>
+              <div class="canvas-wrap"><canvas id="chart-temp" width="880" height="230"></canvas></div>
+              <div class="chart-legend">
+                <span class="leg-item"><i class="sw-blue"></i> Suhu Air</span>
+                <span class="leg-item"><i class="sw-red-dash"></i> Ambang ON Aerator</span>
+                <span class="leg-item"><i class="sw-green-dash"></i> Histeresis OFF</span>
+                <span class="leg-item"><i class="sw-anom"></i> Anomali AI</span>
+              </div>
+            </fieldset>
+
+            <fieldset class="xp-group">
+              <legend>Log Audit Aktuator (Pompa Aerator DC 5V)</legend>
+              <div class="xp-table-scroll">
+                <table class="xp-table">
+                  <thead><tr><th style="width: 135px;">Waktu</th><th style="width: 90px;">Aktuator</th><th style="width: 65px;">Aksi</th><th style="width: 75px;">Sumber</th><th style="width: 80px;">Dur (dtk)</th><th style="width: 95px;">Status</th><th>Alasan</th></tr></thead>
+                  <tbody id="tbl-actuators-body"><tr><td colspan="7" class="empty-cell">Belum ada riwayat aksi pompa aerator.</td></tr></tbody>
+                </table>
+              </div>
+            </fieldset>
+          </section>
+
+          <section id="tab-settings" class="xp-tab-panel">
+            <form id="form-settings">
+              <div class="xp-grid-2">
+                <fieldset class="xp-group">
+                  <legend>Kontrol Suhu &amp; Pompa Aerator DC 5V</legend>
+                  <div class="form-row"><label for="set-temp_high_c">Suhu Nyala Aerator (&deg;C)</label><input type="number" step="0.1" id="set-temp_high_c" name="temp_high_c" class="xp-input"></div>
+                  <div class="form-row"><label for="set-temp_low_c">Suhu Mati / Histeresis (&deg;C)</label><input type="number" step="0.1" id="set-temp_low_c" name="temp_low_c" class="xp-input"></div>
+                  <div class="form-row"><label for="set-temp_confirm_samples">Konfirmasi Sampel Berturut-turut</label><input type="number" step="1" id="set-temp_confirm_samples" name="temp_confirm_samples" class="xp-input"></div>
+                  <div class="form-row"><label for="set-aerator_max_run_sec">Timeout Maks. Nyala Pompa (detik)</label><input type="number" step="10" id="set-aerator_max_run_sec" name="aerator_max_run_sec" class="xp-input"></div>
+                  <div class="form-row"><label for="set-aerator_cooldown_sec">Cooldown Setelah Timeout (detik)</label><input type="number" step="10" id="set-aerator_cooldown_sec" name="aerator_cooldown_sec" class="xp-input"></div>
+                </fieldset>
+
+                <fieldset class="xp-group">
+                  <legend>Fail-Safe, AI &amp; Koneksi MQTT Broker</legend>
+                  <div class="form-row"><label for="set-sensor_stale_sec">Batas Sensor Stale / Timeout (detik)</label><input type="number" step="5" id="set-sensor_stale_sec" name="sensor_stale_sec" class="xp-input"></div>
+                  <div class="form-row"><label for="set-anomaly_min_samples">Minimum Sampel Latih Isolation Forest</label><input type="number" step="1" id="set-anomaly_min_samples" name="anomaly_min_samples" class="xp-input"></div>
+                  <div class="form-row"><label for="set-anomaly_contamination">Sensitivitas / Contamination (0.01&ndash;0.25)</label><input type="number" step="0.01" id="set-anomaly_contamination" name="anomaly_contamination" class="xp-input"></div>
+                  <div class="form-row"><label for="set-mqtt_broker">Host / IP Broker MQTT</label><input type="text" id="set-mqtt_broker" name="mqtt_broker" class="xp-input"></div>
+                  <div class="form-row"><label for="set-mqtt_port">Port Broker MQTT</label><input type="number" step="1" id="set-mqtt_port" name="mqtt_port" class="xp-input"></div>
+                  <div class="meta-note">Pada Raspberry Pi 5 lokal yang menjalankan Mosquitto, gunakan <code>127.0.0.1</code> port <code>1883</code>.</div>
+                </fieldset>
+              </div>
+              <div class="settings-actions">
+                <button type="submit" class="xp-btn xp-btn-primary">Simpan Pengaturan</button>
+                <button type="button" class="xp-btn" id="btn-reset-settings">Kembalikan Default</button>
+              </div>
+            </form>
+          </section>
+
+          <section id="tab-mqtt" class="xp-tab-panel">
+            <fieldset class="xp-group">
+              <legend>Spesifikasi Topik &amp; Payload MQTT (RasPi 5 Node &harr; Backend)</legend>
+              <table class="xp-table">
+                <thead><tr><th style="width: 150px;">Arah</th><th style="width: 240px;">Topik MQTT</th><th>Format Payload JSON</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Node &rarr; Backend</strong></td><td><code>{{ topics.sensors }}</code></td><td><code>{"temperature": 29.4, "valid": true}</code></td></tr>
+                  <tr><td><strong>Node &rarr; Backend</strong></td><td><code>{{ topics.status }}</code> (LWT)</td><td><code>online</code> atau <code>offline</code> (Last Will &amp; Testament dari <code>raspi_node.py</code>)</td></tr>
+                  <tr><td><strong>Backend &rarr; Node</strong></td><td><code>{{ topics.aerator_set }}</code></td><td><code>{"state": "ON", "duration_sec": 600, "source": "AUTO"}</code></td></tr>
+                </tbody>
+              </table>
+            </fieldset>
+
+            <fieldset class="xp-group">
+              <legend>Contoh Uji Cepat via Mosquitto CLI (Opsional saat Pengujian)</legend>
+              <pre class="code-box"># 1. Tandai node RasPi online (LWT)
+mosquitto_pub -h 127.0.0.1 -t "{{ topics.status }}" -m "online"
+
+# 2. Kirim data suhu DS18B20 simulasi
+mosquitto_pub -h 127.0.0.1 -t "{{ topics.sensors }}" -m '{"temperature": 30.8, "valid": true}'
+
+# 3. Pantau perintah pompa aerator yang dikirim backend
+mosquitto_sub -h 127.0.0.1 -t "pond/01/actuators/#" -v</pre>
+            </fieldset>
+          </section>
+        </div>
+      </div>
+
+      <div class="xp-statusbar">
+        <div class="xp-status-pane" id="sb-mqtt">MQTT: Menghubungkan...</div>
+        <div class="xp-status-pane" id="sb-node">RasPi 5 Node: Unknown</div>
+        <div class="xp-status-pane" id="sb-ai">AI: Menunggu...</div>
+        <div class="xp-status-pane xp-status-right" id="sb-clock">Update: --:--:--</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

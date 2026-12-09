@@ -1,0 +1,15 @@
+[Unit]
+Description=Project Proteus - Node DS18B20 + Relay Aerator
+After=network.target mosquitto.service proteus-backend.service
+Wants=mosquitto.service
+
+[Service]
+WorkingDirectory=/home/desiot/proteus
+ExecStart=/usr/bin/python3 raspi_node.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+User=desiot
+
+[Install]
+WantedBy=multi-user.target
