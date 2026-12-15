@@ -157,7 +157,7 @@
       ? fmtDuration(aer.cooldown_remaining_sec)
       : "Siap";
     $("val-aerator-reason").textContent = aerOn
-      ? "Pompa Aerator aktif (" + (aer.source || "AUTO") + ")"
+      ? "Kipas + Aerator aktif (" + (aer.source || "AUTO") + ")"
       : ((aer.cooldown_remaining_sec || 0) > 0 ? "Cooldown setelah timeout nyala maksimum" : "Standby");
 
     const mqttOk = !!(s.mqtt && s.mqtt.connected);
@@ -237,11 +237,11 @@
   function renderActuatorLogs(rows) {
     const tbody = $("tbl-actuators-body");
     if (!rows || rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">Belum ada riwayat aksi pompa aerator.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">Belum ada riwayat aksi kipas + aerator.</td></tr>';
       return;
     }
     tbody.innerHTML = rows.map(function (r) {
-      return "<tr><td>" + fmtTime(r.ts) + "</td><td>" + escapeHtml(r.actuator) + "</td><td><strong>" + escapeHtml(r.action) + "</strong></td><td>" + escapeHtml(r.source) + "</td><td>" + (r.duration_sec ? Number(r.duration_sec).toFixed(1) : "-") + "</td><td>" + escapeHtml(r.status) + "</td><td>" + escapeHtml(r.reason) + "</td></tr>";
+      return "<tr><td>" + fmtTime(r.ts) + "</td><td>" + escapeHtml(r.actuator === "AERATOR" ? "KIPAS + AERATOR" : r.actuator) + "</td><td><strong>" + escapeHtml(r.action) + "</strong></td><td>" + escapeHtml(r.source) + "</td><td>" + (r.duration_sec ? Number(r.duration_sec).toFixed(1) : "-") + "</td><td>" + escapeHtml(r.status) + "</td><td>" + escapeHtml(r.reason) + "</td></tr>";
     }).join("");
   }
 

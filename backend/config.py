@@ -77,7 +77,7 @@ def validate_settings_update(
 
     if merged["temp_low_c"] >= merged["temp_high_c"] - 0.3:
         errors.append(
-            "Suhu mati Aerator (histeresis) harus minimal 0.3 °C lebih rendah dari suhu nyala."
+            "Suhu mati aktuator (histeresis) harus minimal 0.3 °C lebih rendah dari suhu nyala."
         )
 
     return merged, errors

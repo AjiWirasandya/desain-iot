@@ -106,7 +106,7 @@ class TestProteusBackend(unittest.TestCase):
 
         r_home = client.get("/")
         self.assertEqual(r_home.status_code, 200)
-        self.assertIn(b"Pompa Aerator DC 5V", r_home.data)
+        self.assertIn(b"Kipas Pendingin + Aerator DC 5V", r_home.data)
 
         r_state = client.get("/api/state")
         self.assertEqual(r_state.status_code, 200)

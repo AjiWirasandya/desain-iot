@@ -26,6 +26,8 @@ MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
 RELAY_GPIO = int(os.environ.get("RELAY_GPIO", "17"))
 RELAY_ACTIVE_HIGH = os.environ.get("RELAY_ACTIVE_HIGH", "0") == "1"
 SAMPLE_INTERVAL_SEC = float(os.environ.get("SAMPLE_INTERVAL_SEC", "2.0"))
+ACTUATOR_DRIVER = os.environ.get("ACTUATOR_DRIVER", "both").strip().lower()
+FAN_USB_HUBS = [h.strip() for h in os.environ.get("FAN_USB_HUBS", "2,4").split(",") if h.strip()]
 W1_BASE_DIR = "/sys/bus/w1/devices/"
 
 
@@ -58,13 +60,77 @@ class RelayDriver:
                     self._pinctrl("ip", "pn")
             except Exception as exc:
                 logger.error("Gagal mengatur relay via pinctrl: %s", exc)
-        logger.info("Relay Pompa Aerator -> %s", "ON" if on else "OFF")
+        logger.info("Relay Aerator -> %s", "ON" if on else "OFF")
 
     def close(self) -> None:
         try:
             self.set_on(False)
         except Exception:
             pass
+
+
+class UsbFanDriver:
+    """Kipas pendingin USB 5V. ON/OFF dengan memutus daya port USB Pi 5 via uhubctl.
+
+    Port USB Pi 5 terhubung jadi satu (ganged): saat kipas OFF, semua port USB ikut mati.
+    """
+
+    def __init__(self, hubs: list[str]) -> None:
+        self.hubs = hubs
+        self._state = False
+        self._hw = shutil.which("uhubctl") is not None
+        if self._hw:
+            logger.info("Kipas USB siap via uhubctl (hub %s)", ",".join(hubs))
+        else:
+            logger.warning("uhubctl tidak ditemukan. Berjalan dalam mode simulasi log.")
+        self.set_on(False)
+
+    def set_on(self, on: bool) -> None:
+        self._state = on
+        if self._hw:
+            aksi = "1" if on else "0"
+            for hub in self.hubs:
+                try:
+                    hasil = subprocess.run(
+                        ["sudo", "-n", "uhubctl", "-l", hub, "-a", aksi],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    if hasil.returncode != 0:
+                        logger.error(
+                            "uhubctl hub %s gagal (kode %d): %s",
+                            hub,
+                            hasil.returncode,
+                            (hasil.stderr or hasil.stdout).strip(),
+                        )
+                except Exception as exc:
+                    logger.error("Gagal menjalankan uhubctl hub %s: %s", hub, exc)
+        logger.info("Kipas Pendingin USB -> %s", "ON" if on else "OFF")
+
+    def close(self) -> None:
+        try:
+            self.set_on(False)
+        except Exception:
+            pass
+
+
+class CombinedDriver:
+    """Menggerakkan beberapa aktuator sekaligus (aerator via relay + kipas via USB)."""
+
+    def __init__(self, drivers: list) -> None:
+        self.drivers = drivers
+
+    def set_on(self, on: bool) -> None:
+        for drv in self.drivers:
+            try:
+                drv.set_on(on)
+            except Exception as exc:
+                logger.error("Gagal mengatur %s: %s", type(drv).__name__, exc)
+
+    def close(self) -> None:
+        for drv in self.drivers:
+            drv.close()
 
 
 def read_ds18b20_temp() -> Optional[float]:
@@ -89,10 +155,17 @@ def read_ds18b20_temp() -> Optional[float]:
 
 class RaspiNode:
     def __init__(self) -> None:
-        self.relay = RelayDriver(RELAY_GPIO, RELAY_ACTIVE_HIGH)
+        if ACTUATOR_DRIVER == "relay":
+            self.relay = RelayDriver(RELAY_GPIO, RELAY_ACTIVE_HIGH)
+        elif ACTUATOR_DRIVER == "usb":
+            self.relay = UsbFanDriver(FAN_USB_HUBS)
+        else:
+            self.relay = CombinedDriver(
+                [RelayDriver(RELAY_GPIO, RELAY_ACTIVE_HIGH), UsbFanDriver(FAN_USB_HUBS)]
+            )
         self._stop = threading.Event()
         self._lock = threading.Lock()
-        self._pump_off_at: Optional[float] = None
+        self._fan_off_at: Optional[float] = None
         self._client = self._build_mqtt_client()
 
     def _build_mqtt_client(self) -> mqtt.Client:
@@ -146,10 +219,10 @@ class RaspiNode:
         with self._lock:
             if state == "ON":
                 self.relay.set_on(True)
-                self._pump_off_at = time.time() + max(5.0, min(dur_sec, 3600.0))
+                self._fan_off_at = time.time() + max(5.0, min(dur_sec, 3600.0))
             else:
                 self.relay.set_on(False)
-                self._pump_off_at = None
+                self._fan_off_at = None
 
     def stop(self) -> None:
         self._stop.set()
@@ -162,10 +235,10 @@ class RaspiNode:
             while not self._stop.is_set():
                 now = time.time()
                 with self._lock:
-                    if self._pump_off_at is not None and now >= self._pump_off_at:
-                        logger.warning("Timeout lokal pompa tercapai -> Relay OFF")
+                    if self._fan_off_at is not None and now >= self._fan_off_at:
+                        logger.warning("Timeout lokal aktuator tercapai -> kipas + aerator OFF")
                         self.relay.set_on(False)
-                        self._pump_off_at = None
+                        self._fan_off_at = None
 
                 temp_c = read_ds18b20_temp()
                 if temp_c is None:

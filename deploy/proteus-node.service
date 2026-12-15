@@ -1,5 +1,5 @@
 [Unit]
-Description=Project Proteus - Node DS18B20 + Relay Aerator
+Description=Project Proteus - Node DS18B20 + Kipas USB + Relay Aerator
 After=network.target mosquitto.service proteus-backend.service
 Wants=mosquitto.service
 

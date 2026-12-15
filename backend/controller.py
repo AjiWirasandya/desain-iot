@@ -103,7 +103,7 @@ class PondController:
                     ts,
                     "CRITICAL",
                     "NODE",
-                    "Node Raspberry Pi offline (LWT). Pompa aerator ditandai OFF.",
+                    "Node Raspberry Pi offline (LWT). Kipas + aerator ditandai OFF.",
                 )
                 if self.aerator["state"] == "ON":
                     self._set_aerator_state(
@@ -310,7 +310,7 @@ class PondController:
                         ts,
                         "WARNING",
                         "SAFETY",
-                        "Pompa aerator dimatikan otomatis karena mencapai durasi maksimum.",
+                        "Kipas + aerator dimatikan otomatis karena mencapai durasi maksimum.",
                     )
 
             last_ts = self.last_sensor.get("ts")
@@ -350,7 +350,7 @@ class PondController:
         ts = now if now is not None else time.time()
         clean = state.strip().upper()
         if clean not in ("ON", "OFF"):
-            return False, "State pompa aerator harus ON atau OFF."
+            return False, "State kipas + aerator harus ON atau OFF."
         with self._lock:
             if self.emergency_stop:
                 return False, "Emergency Stop aktif. Reset terlebih dahulu."
@@ -359,7 +359,7 @@ class PondController:
             self._set_aerator_state(
                 clean, "MANUAL", ts, f"Perintah manual dashboard: {clean}", publish=True
             )
-            return True, f"Pompa aerator diperintahkan {clean} (Manual)."
+            return True, f"Kipas + aerator diperintahkan {clean} (Manual)."
 
     def trigger_emergency_stop(self, now: Optional[float] = None) -> Tuple[bool, str]:
         ts = now if now is not None else time.time()
@@ -374,9 +374,9 @@ class PondController:
                 ts,
                 "CRITICAL",
                 "ESTOP",
-                "EMERGENCY STOP AKTIF: Pompa aerator dimatikan paksa.",
+                "EMERGENCY STOP AKTIF: Kipas + aerator dimatikan paksa.",
             )
-            return True, "EMERGENCY STOP aktif! Pompa aerator dimatikan."
+            return True, "EMERGENCY STOP aktif! Kipas + aerator dimatikan."
 
     def reset_emergency_stop(self, now: Optional[float] = None) -> Tuple[bool, str]:
         ts = now if now is not None else time.time()
