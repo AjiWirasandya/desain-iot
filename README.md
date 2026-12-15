@@ -1,10 +1,10 @@
 # Project Proteus — Monitoring Suhu Kolam Ikan Berbasis IoT
 # Kelompok 3 - Desain & Aplikasi Internet of Things
-# 1. Muhammad Arifin Umasangadji - 5024241083 
-# 2. Aji Wirasandya Pratama - 5024221044
-# 3. Hasya Rihadatul Aiza - 5024241036
-# 4. Lucky Adhi Suardhana - 5024241095
-# 5. Umar Abdurrahman - 5024241010
+1. Muhammad Arifin Umasangadji - 5024241083 
+2. Aji Wirasandya Pratama - 5024221044
+3. Hasya Rihadatul Aiza - 5024241036
+4. Lucky Adhi Suardhana - 5024241095
+5. Umar Abdurrahman - 5024241010
 
 Sistem IoT untuk memantau suhu air kolam dengan sensor **DS18B20** dan menyalakan **kipas pendingin USB 5V** (via `uhubctl`) dan **pompa aerator DC 5V** (via relay) secara bersamaan ketika suhu melewati ambang batas. Seluruh sistem berjalan di satu **Raspberry Pi 5**: node sensor, broker MQTT, backend, dan web dashboard.
 
